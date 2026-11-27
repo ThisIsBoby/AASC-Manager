@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/core/supabase'
-import type { Cordage, MoyenPaiement, OffreCordage, StatutCordage, Vente } from '@/core/types'
+import type { Cordage, MoyenPaiement, OffreCordage, PaiementCordeur, StatutCordage, Vente } from '@/core/types'
 
 async function q<T>(p: PromiseLike<{ data: unknown; error: unknown }>): Promise<T> {
   const { data, error } = await p
@@ -30,6 +30,23 @@ export const useCordages = (adherentId?: string) =>
       if (adherentId) r = r.eq('adherent_id', adherentId)
       return q<Cordage[]>(r.order('created_at', { ascending: false }).limit(1000))
     },
+  })
+
+/** Nombre de raquettes cordées (statut « cordée » ou « rendue ») : base de la rémunération du cordeur */
+export const useNbCordagesFaits = () =>
+  useQuery({
+    queryKey: ['cordages', 'nb_faits'],
+    queryFn: async () => {
+      const { count, error } = await supabase.from('cordages').select('id', { count: 'exact', head: true }).in('statut', ['cordee', 'rendue'])
+      if (error) throw error
+      return count ?? 0
+    },
+  })
+
+export const usePaiementsCordeur = () =>
+  useQuery({
+    queryKey: ['paiements_cordeur'],
+    queryFn: () => q<PaiementCordeur[]>(supabase.from('paiements_cordeur').select('*').order('paye_le', { ascending: false }).order('created_at', { ascending: false })),
   })
 
 // ---------------- Écritures ----------------
@@ -74,6 +91,22 @@ export function useCreerCordage() {
   return useMutation({
     mutationFn: (row: Partial<Cordage>) => q(supabase.from('cordages').insert(row)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['cordages'] }),
+  })
+}
+
+export function useAjouterPaiementCordeur() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (row: Pick<PaiementCordeur, 'montant' | 'paye_le' | 'note'>) => q(supabase.from('paiements_cordeur').insert(row)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['paiements_cordeur'] }),
+  })
+}
+
+export function useSupprimerPaiementCordeur() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => q(supabase.from('paiements_cordeur').delete().eq('id', id)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['paiements_cordeur'] }),
   })
 }
 

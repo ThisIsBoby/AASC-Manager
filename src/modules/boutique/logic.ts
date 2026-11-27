@@ -69,3 +69,13 @@ export function impayesParAdherent(ventes: Vente[], cordages: Cordage[]): Impaye
 
 /** Relancé il y a moins de 24 h ? (évite les doublons) */
 export const relanceRecente = (d: string | null, now = Date.now()) => d != null && now - new Date(d).getTime() < 24 * 3600 * 1000
+
+/** Somme versée au cordeur pour chaque raquette cordée */
+export const REMUNERATION_CORDEUR = 5
+
+/** Compte du cordeur : gagné (cordages faits × tarif), déjà versé, reste dû (négatif = avance) */
+export function soldeCordeur(nbCordages: number, paiements: { montant: number }[]) {
+  const gagne = nbCordages * REMUNERATION_CORDEUR
+  const paye = Math.round(paiements.reduce((s, p) => s + Number(p.montant), 0) * 100) / 100
+  return { gagne, paye, reste: Math.round((gagne - paye) * 100) / 100 }
+}

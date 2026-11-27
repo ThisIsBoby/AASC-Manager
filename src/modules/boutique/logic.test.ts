@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Cordage, Vente } from '@/core/types'
-import { etapeSuivante, fmtEuro, impayesParAdherent, relanceRecente, resteAPayer } from './logic'
+import { etapeSuivante, fmtEuro, impayesParAdherent, relanceRecente, resteAPayer, soldeCordeur } from './logic'
 
 describe('boutique', () => {
+  it('calcule le solde du cordeur (5 € par raquette)', () => {
+    expect(soldeCordeur(0, [])).toEqual({ gagne: 0, paye: 0, reste: 0 })
+    expect(soldeCordeur(7, [])).toEqual({ gagne: 35, paye: 0, reste: 35 })
+    expect(soldeCordeur(7, [{ montant: 20 }, { montant: 5.5 }])).toEqual({ gagne: 35, paye: 25.5, reste: 9.5 })
+    expect(soldeCordeur(2, [{ montant: 15 }]).reste).toBe(-5)
+  })
+
   it('enchaîne les étapes de cordage', () => {
     expect(etapeSuivante('deposee')).toBe('cordee')
     expect(etapeSuivante('cordee')).toBe('rendue')

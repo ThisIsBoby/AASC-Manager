@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { Plus, Settings2 } from 'lucide-react'
+import { HandCoins, Plus, Settings2 } from 'lucide-react'
 import { AdminOnly } from '@/core/auth/guards'
 import type { StatutCordage } from '@/core/types'
 import { EmptyState, PageHeader, Spinner } from '@/core/ui'
 import { useCordages } from '../api'
 import { CordageForm } from '../components/shared'
 import { OffresCordage } from '../components/offres'
+import { CompteCordeur, useSoldeCordeur } from '../components/cordeur'
 import { CordagesTable } from '../components/tables'
-import { STATUTS } from '../logic'
+import { STATUTS, fmtEuro } from '../logic'
 
 export function CordagesPage() {
   const cordages = useCordages()
@@ -15,6 +16,8 @@ export function CordagesPage() {
   const [paye, setPaye] = useState<'' | 'oui' | 'non'>('')
   const [open, setOpen] = useState(false)
   const [offres, setOffres] = useState(false)
+  const [cordeur, setCordeur] = useState(false)
+  const { solde } = useSoldeCordeur()
 
   const all = cordages.data ?? []
   // « À payer » montre tous les impayés, y compris les raquettes déjà rendues,
@@ -28,6 +31,9 @@ export function CordagesPage() {
     <div>
       <PageHeader kicker="Boutique & Cordage" title="Cordages"
         actions={<>
+          <button className="btn-ghost" onClick={() => setCordeur(true)} title="Montant dû au cordeur et paiements">
+            <HandCoins size={18} /> Cordeur{solde.reste > 0 && <span className="rounded-full bg-aasc-orange/20 px-2 py-0.5 text-xs font-bold text-aasc-orange-soft">{fmtEuro(solde.reste)}</span>}
+          </button>
           <AdminOnly><button className="btn-ghost" onClick={() => setOffres(true)} title="Prix et garnitures"><Settings2 size={18} /> Offres</button></AdminOnly>
           <button className="btn-primary" onClick={() => setOpen(true)}><Plus size={18} /> Nouveau cordage</button>
         </>} />
@@ -46,6 +52,7 @@ export function CordagesPage() {
       {cordages.isLoading ? <Spinner /> : list.length ? <CordagesTable cordages={list} /> : <EmptyState title="Aucun cordage" />}
       <CordageForm open={open} onClose={() => setOpen(false)} />
       <OffresCordage open={offres} onClose={() => setOffres(false)} />
+      <CompteCordeur open={cordeur} onClose={() => setCordeur(false)} />
     </div>
   )
 }

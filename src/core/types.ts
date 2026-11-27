@@ -116,6 +116,10 @@ export interface Cordage {
   relance_le: string | null; user_id: string | null; created_at: string
 }
 
+export interface PaiementCordeur {
+  id: string; montant: number; paye_le: string; note: string; user_id: string | null; created_at: string
+}
+
 export interface ModeleChecklist { id: string; nom: string; description: string }
 export interface ModeleChecklistTache {
   id: string; modele_id: string; libelle: string; categorie: string; jours_avant: number | null; ordre: number
