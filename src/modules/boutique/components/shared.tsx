@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Undo2 } from 'lucide-react'
+import { Pencil, Undo2 } from 'lucide-react'
 import { useAuth } from '@/core/auth/AuthProvider'
 import { errMsg } from '@/core/supabase'
 import type { Cordage, MoyenPaiement, OffreCordage, StatutCordage, Vente } from '@/core/types'
@@ -7,7 +7,7 @@ import { Badge, Field, Modal, fmtQ, useToast } from '@/core/ui'
 import { useStockProduits } from '@/modules/stock/api'
 import { estVendu, grouperProduits } from '@/modules/stock/logic'
 import { AdherentPicker } from '@/modules/adherents/components/AdherentPicker'
-import { useAnnulerCordage, useAnnulerVente, useCreerCordage, useEnregistrerVente, useOffresCordage, usePaiement } from '../api'
+import { useAnnulerCordage, useAnnulerVente, useCreerCordage, useEnregistrerVente, useModifierCordage, useModifierVente, useOffresCordage, usePaiement } from '../api'
 import { MOYENS, fmtEuro, libelleMoyen, libelleStatut } from '../logic'
 
 /** Bouton « Annuler » d'une vente (admin uniquement) : la vente est barrée et les quantités reviennent en stock */
@@ -56,6 +56,125 @@ Il restera visible (barré), ne comptera plus dans les impayés ni dans le compt
       title="Annuler le cordage" disabled={annuler.isPending} onClick={e => { e.stopPropagation(); doAnnuler() }}>
       <Undo2 size={13} /> Annuler
     </button>
+  )
+}
+
+const btnModifier = 'chip border border-white/10 text-slate-300 hover:bg-white/5'
+
+/** Bouton « Modifier » d'une vente : prix (admin) et note. L'article / la quantité se corrigent en annulant puis ressaisissant. */
+export function BoutonModifierVente({ vente }: { vente: Vente }) {
+  const { isAdmin } = useAuth()
+  const modifier = useModifierVente()
+  const toast = useToast()
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ prix: '', note: '' })
+  if (vente.annulee) return null
+
+  function ouvrir() { setF({ prix: String(Number(vente.prix_unitaire)), note: vente.note }); setOpen(true) }
+  const prix = Number(f.prix) || 0
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    try {
+      await modifier.mutateAsync({ id: vente.id, patch: { note: f.note.trim(), ...(isAdmin ? { prix_unitaire: prix } : {}) } })
+      toast('Vente modifiée'); setOpen(false)
+    } catch (err) { toast(errMsg(err), 'err') }
+  }
+
+  return (
+    <>
+      <button type="button" className={btnModifier} title="Modifier la vente" onClick={e => { e.stopPropagation(); ouvrir() }}>
+        <Pencil size={13} /> Modifier
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Modifier la vente">
+        <form onSubmit={submit} className="space-y-4">
+          <p className="text-sm text-slate-400">{vente.quantite > 1 ? `${vente.quantite} × ` : ''}{vente.libelle}</p>
+          <Field label="Prix unitaire (€)" hint={isAdmin ? 'Mettre 0 pour offrir l\'article' : 'Seul un administrateur peut corriger le prix'}>
+            <div className="flex gap-2">
+              <input className="input" type="number" min={0} step="0.01" required disabled={!isAdmin} value={f.prix} onChange={e => setF({ ...f, prix: e.target.value })} />
+              {isAdmin && <button type="button" className="btn-ghost whitespace-nowrap" onClick={() => setF({ ...f, prix: '0' })}>Offert</button>}
+            </div>
+          </Field>
+          <div className="flex items-center justify-between rounded-xl bg-white/5 px-4 py-3">
+            <span className="text-sm text-slate-400">Total</span>
+            <span className="font-display text-2xl font-black italic">{prix === 0 ? 'Offert' : fmtEuro(prix * vente.quantite)}</span>
+          </div>
+          <Field label="Note (optionnel)"><input className="input" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></Field>
+          <p className="text-xs text-slate-500">Pour changer l'article, la quantité ou l'adhérent, annulez la vente et ressaisissez-la.</p>
+          <button className="btn-primary w-full" disabled={modifier.isPending}>Enregistrer</button>
+        </form>
+      </Modal>
+    </>
+  )
+}
+
+/** Bouton « Modifier » d'un cordage : offre, prix (0 = offert), raquette, cordage, tension, note */
+export function BoutonModifierCordage({ cordage }: { cordage: Cordage }) {
+  const offres = useOffresCordage().data ?? []
+  const modifier = useModifierCordage()
+  const toast = useToast()
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ offre: '', prix: '', raquette: '', cordage_ref: '', tension: '', note: '' })
+  if (cordage.annulee) return null
+
+  function ouvrir() {
+    setF({ offre: cordage.offre_id ?? '', prix: String(Number(cordage.prix)), raquette: cordage.raquette, cordage_ref: cordage.cordage_ref, tension: cordage.tension, note: cordage.note })
+    setOpen(true)
+  }
+  // Offres actives + l'offre actuelle même si elle a été désactivée
+  const choix = offres.filter(o => o.actif || o.id === cordage.offre_id)
+  const offre = offres.find(o => o.id === f.offre)
+  const prix = Number(f.prix) || 0
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    try {
+      await modifier.mutateAsync({
+        id: cordage.id,
+        patch: {
+          ...(offre && offre.id !== cordage.offre_id ? { offre_id: offre.id, offre_nom: offre.nom } : {}),
+          prix, raquette: f.raquette.trim(), cordage_ref: f.cordage_ref.trim(), tension: f.tension.trim(), note: f.note.trim(),
+        },
+      })
+      toast('Cordage modifié'); setOpen(false)
+    } catch (err) { toast(errMsg(err), 'err') }
+  }
+
+  return (
+    <>
+      <button type="button" className={btnModifier} title="Modifier le cordage" onClick={e => { e.stopPropagation(); ouvrir() }}>
+        <Pencil size={13} /> Modifier
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Modifier le cordage">
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Offre" group hint={cordage.stock_sorti ? 'La garniture est déjà sortie du stock : changer d\'offre ne la modifie pas.' : undefined}>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {choix.map(o => (
+                <button type="button" key={o.id} onClick={() => setF({ ...f, offre: o.id, prix: String(Number(o.prix)) })}
+                  className={`rounded-xl border px-3 py-2.5 text-left ${f.offre === o.id ? 'border-aasc-orange bg-aasc-orange/20' : 'border-white/10 hover:bg-white/5'}`}>
+                  <p className="text-sm font-semibold">{o.nom}</p>
+                  <p className="font-display text-xl font-black italic">{fmtEuro(o.prix)}</p>
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="Prix (€)" hint="Mettre 0 pour offrir le cordage">
+            <div className="flex gap-2">
+              <input className="input" type="number" min={0} step="0.01" required value={f.prix} onChange={e => setF({ ...f, prix: e.target.value })} />
+              <button type="button" className="btn-ghost whitespace-nowrap" onClick={() => setF({ ...f, prix: '0' })}>Offert</button>
+            </div>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Raquette"><input className="input" value={f.raquette} onChange={e => setF({ ...f, raquette: e.target.value })} /></Field>
+            <Field label="Cordage"><input className="input" value={f.cordage_ref} onChange={e => setF({ ...f, cordage_ref: e.target.value })} /></Field>
+            <Field label="Tension"><input className="input" value={f.tension} onChange={e => setF({ ...f, tension: e.target.value })} /></Field>
+          </div>
+          <Field label="Note (optionnel)"><input className="input" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="ex. offert par le club" /></Field>
+          {prix === 0 && cordage.paye && <p className="text-xs text-amber-300">Ce cordage était marqué payé : en le passant à 0 €, il ne le sera plus (pensez à rembourser si besoin).</p>}
+          <button className="btn-primary w-full" disabled={modifier.isPending}>Enregistrer</button>
+        </form>
+      </Modal>
+    </>
   )
 }
 

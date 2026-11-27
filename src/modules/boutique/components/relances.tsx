@@ -9,7 +9,7 @@ import { useAdherentsMap } from '@/modules/adherents/api'
 import { nomComplet } from '@/modules/adherents/logic'
 import { useCordages, useRelancer, useVentes, type ResultatRelance } from '../api'
 import { fmtEuro, impayesParAdherent, relanceRecente, type ImpayesAdherent } from '../logic'
-import { BoutonAnnulerCordage, BoutonAnnulerVente, PaiementCell } from './shared'
+import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonModifierCordage, BoutonModifierVente, PaiementCell } from './shared'
 
 const emailValide = (a?: Adherent) => Boolean(a && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()))
 
@@ -104,11 +104,13 @@ export function ImpayesParAdherentTable({ groupes }: { groupes: ImpayesAdherent[
                   ...g.ventes.map(v => ({ key: v.id, date: v.created_at, libelle: (v.quantite > 1 ? `${v.quantite} × ` : '') + v.libelle, montant: v.total, relance: v.relance_le,
                     cell: <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <PaiementCell table="ventes" id={v.id} paye={v.paye} moyen={v.moyen_paiement} montant={v.total} />
+                      <BoutonModifierVente vente={v} />
                       <BoutonAnnulerVente vente={v} />
                     </div> })),
                   ...g.cordages.map(c => ({ key: c.id, date: c.depose_le, libelle: `Cordage ${c.offre_nom}${c.raquette ? ` · ${c.raquette}` : ''}`, montant: c.prix, relance: c.relance_le,
                     cell: <div className="flex flex-wrap items-center justify-end gap-1.5">
                       <PaiementCell table="cordages" id={c.id} paye={c.paye} moyen={c.moyen_paiement} montant={c.prix} />
+                      <BoutonModifierCordage cordage={c} />
                       <BoutonAnnulerCordage cordage={c} />
                     </div> })),
                 ].sort((x, y) => x.date.localeCompare(y.date)).map(l => (

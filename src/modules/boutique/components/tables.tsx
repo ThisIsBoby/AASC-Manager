@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { useAuth } from '@/core/auth/AuthProvider'
 import { errMsg } from '@/core/supabase'
 import type { Cordage, Vente } from '@/core/types'
 import { useToast } from '@/core/ui'
@@ -10,7 +9,7 @@ import { nomComplet } from '@/modules/adherents/logic'
 import { useAvancerCordage } from '../api'
 import { STATUTS, etapeSuivante, fmtEuro } from '../logic'
 import { BoutonRelanceLigne } from './relances'
-import { BoutonAnnulerCordage, BoutonAnnulerVente, PaiementCell, StatutBadge } from './shared'
+import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonModifierCordage, BoutonModifierVente, PaiementCell, StatutBadge } from './shared'
 
 function NomAdherent({ id }: { id: string | null }) {
   const a = useAdherentsMap().get(id ?? '')
@@ -19,13 +18,12 @@ function NomAdherent({ id }: { id: string | null }) {
 }
 
 export function VentesTable({ ventes, avecAdherent = true }: { ventes: Vente[]; avecAdherent?: boolean }) {
-  const { isAdmin } = useAuth()
 
   return (
     <div className="card overflow-x-auto">
       <table className="table-sport">
         <thead><tr>
-          <th>Date</th>{avecAdherent && <th>Adhérent</th>}<th>Article</th><th className="text-right">Total</th><th>Paiement</th>{isAdmin && <th />}
+          <th>Date</th>{avecAdherent && <th>Adhérent</th>}<th>Article</th><th className="text-right">Total</th><th>Paiement</th><th />
         </tr></thead>
         <tbody>
           {ventes.map(v => (
@@ -45,7 +43,7 @@ export function VentesTable({ ventes, avecAdherent = true }: { ventes: Vente[]; 
               )}
                 {!v.paye && v.relance_le && <p className="mt-0.5 text-[11px] text-slate-500">relancé le {fmtDate(v.relance_le, 'dd/MM')}</p>}
               </td>
-              {isAdmin && <td className="text-right"><BoutonAnnulerVente vente={v} /></td>}
+              <td className="text-right"><div className="flex justify-end gap-1.5"><BoutonModifierVente vente={v} /><BoutonAnnulerVente vente={v} /></div></td>
             </tr>
           ))}
         </tbody>
@@ -55,7 +53,6 @@ export function VentesTable({ ventes, avecAdherent = true }: { ventes: Vente[]; 
 }
 
 export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cordage[]; avecAdherent?: boolean }) {
-  const { isAdmin } = useAuth()
   const avancer = useAvancerCordage()
   const toast = useToast()
 
@@ -73,7 +70,7 @@ export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cor
     <div className="card overflow-x-auto">
       <table className="table-sport">
         <thead><tr>
-          <th>Déposée</th>{avecAdherent && <th>Adhérent</th>}<th>Offre</th><th className="hidden md:table-cell">Raquette / cordage</th><th>Étape</th><th>Paiement</th>{isAdmin && <th />}
+          <th>Déposée</th>{avecAdherent && <th>Adhérent</th>}<th>Offre</th><th className="hidden md:table-cell">Raquette / cordage</th><th>Étape</th><th>Paiement</th><th />
         </tr></thead>
         <tbody>
           {cordages.map(c => {
@@ -107,7 +104,7 @@ export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cor
                   </div>
                   {!c.paye && c.relance_le && <p className="mt-0.5 text-[11px] text-slate-500">relancé le {fmtDate(c.relance_le, 'dd/MM')}</p>}
                 </>}</td>
-                {isAdmin && <td className="text-right"><BoutonAnnulerCordage cordage={c} /></td>}
+                <td className="text-right"><div className="flex justify-end gap-1.5"><BoutonModifierCordage cordage={c} /><BoutonAnnulerCordage cordage={c} /></div></td>
               </tr>
             )
           })}

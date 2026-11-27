@@ -102,6 +102,32 @@ export function useCreerCordage() {
   })
 }
 
+/** Corrige un cordage (offre, prix, raquette…). Un prix à 0 = offert : plus rien à payer. */
+export function useModifierCordage() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (p: { id: string; patch: Partial<Pick<Cordage, 'offre_id' | 'offre_nom' | 'prix' | 'raquette' | 'cordage_ref' | 'tension' | 'note'>> }) => {
+      const patch: Partial<Cordage> = { ...p.patch }
+      if (patch.prix !== undefined && Number(patch.prix) === 0) { patch.paye = false; patch.moyen_paiement = '' }
+      return q(supabase.from('cordages').update(patch).eq('id', p.id))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['cordages'] }),
+  })
+}
+
+/** Corrige une vente : prix unitaire (admin) et note. Un prix à 0 = offert. */
+export function useModifierVente() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (p: { id: string; patch: Partial<Pick<Vente, 'prix_unitaire' | 'note'>> }) => {
+      const patch: Partial<Vente> = { ...p.patch }
+      if (patch.prix_unitaire !== undefined && Number(patch.prix_unitaire) === 0) { patch.paye = false; patch.moyen_paiement = '' }
+      return q(supabase.from('ventes').update(patch).eq('id', p.id))
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['ventes'] }),
+  })
+}
+
 export function useAjouterPaiementCordeur() {
   const qc = useQueryClient()
   return useMutation({
