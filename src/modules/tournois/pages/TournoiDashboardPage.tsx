@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, CalendarClock, ClipboardCheck, CupSoda, ListChecks, Package, Pencil, Printer, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CalendarClock, ClipboardCheck, CupSoda, Flag, ListChecks, Package, Pencil, Printer, Trash2 } from 'lucide-react'
 import { useAuth } from '@/core/auth/AuthProvider'
 import { errMsg } from '@/core/supabase'
 import type { Tournoi, TypeTournoi } from '@/core/types'
@@ -27,6 +27,7 @@ export function TournoiDashboardPage() {
     const o = sp.get('onglet'); return o === 'stock' || o === 'buvette' ? o : 'checklist'
   })
   const [edition, setEdition] = useState(false)
+  const maj = useUpsert<Tournoi>('tournois', ['tournois'])
 
   if (tournois.isLoading) return <Spinner />
   if (!t) return <EmptyState title="Événement introuvable"><Link to="/tournois" className="text-aasc-orange">Retour</Link></EmptyState>
@@ -40,6 +41,12 @@ export function TournoiDashboardPage() {
       <Link to="/tournois" className="no-print mb-3 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} /> Événements</Link>
       <PageHeader kicker={`${libelleType(t.type)} · ${fmtDate(t.date)}${rebours ? ` · ${rebours}` : ''}`} title={t.nom}
         actions={<>
+          {t.statut === 'prepa'
+            ? <button className="btn-ghost" disabled={maj.isPending} onClick={async () => {
+                if (!confirm(`Terminer ${avecArticle(t.type)} ? Ses besoins ne seront plus comptés dans les achats à faire (le stock n'est pas modifié).`)) return
+                try { await maj.mutateAsync({ id: t.id, statut: 'termine' }); toast('Terminé : retiré des achats à faire') } catch (e) { toast(errMsg(e), 'err') }
+              }}><Flag size={16} /> Terminer</button>
+            : <Badge tone="green">Terminé</Badge>}
           <button className="btn-ghost" onClick={() => setEdition(true)}><Pencil size={16} /> Modifier</button>
           <button className="btn-ghost" onClick={() => window.print()}><Printer size={16} /> Imprimer</button>
           {isAdmin && <button className="btn-ghost text-red-300" aria-label={`Supprimer ${avecArticle(t.type)}`} onClick={async () => {
@@ -65,7 +72,7 @@ export function TournoiDashboardPage() {
       <div className="no-print mb-5 flex flex-wrap gap-2">
         <button className={`btn ${onglet === 'checklist' ? 'bg-aasc-orange text-white' : 'btn-ghost'}`} onClick={() => setOnglet('checklist')}><ListChecks size={16} /> Checklist</button>
         <button className={`btn ${onglet === 'stock' ? 'bg-aasc-orange text-white' : 'btn-ghost'}`} onClick={() => setOnglet('stock')}>
-          <Package size={16} /> Besoins stock {t.statut === 'termine' && <Badge tone="green">sorti</Badge>}
+          <Package size={16} /> Besoins stock
         </button>
         <button className={`btn ${onglet === 'buvette' ? 'bg-aasc-orange text-white' : 'btn-ghost'}`} onClick={() => setOnglet('buvette')}><CupSoda size={16} /> Buvette</button>
       </div>

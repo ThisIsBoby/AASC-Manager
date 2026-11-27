@@ -80,7 +80,7 @@ export function BesoinsStock({ t }: { t: Tournoi }) {
         <StatTile label="Couverture du stock" value={`${couverture}%`} tone={couverture === 100 ? 'green' : 'orange'} />
       </div>
 
-      {!enPrepa && <p className="mb-4"><Badge tone="green">Besoins déjà sortis du stock</Badge> <Link className="ml-2 text-sm text-aasc-orange-soft hover:underline" to="/stock/historique?periode=tout">voir l'historique</Link></p>}
+      {!enPrepa && <p className="mb-4"><Badge tone="green">Terminé</Badge> <span className="text-sm text-slate-400">Ne compte plus dans les achats à faire.</span> <Link className="ml-2 text-sm text-aasc-orange-soft hover:underline" to="/stock/historique?periode=tout">voir l'historique</Link></p>}
 
       {!t.modele_id ? <EmptyState title="Aucun modèle de besoins">Choisissez un modèle ci-dessus pour calculer les consommables nécessaires.</EmptyState>
         : !prepa.length ? <EmptyState title="Aucun besoin">Le modèle associé ne contient aucune ligne.</EmptyState> : (

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
-import { CalendarDays, ClipboardCheck, Plus, Users } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, Eye, EyeOff, Plus, Users } from 'lucide-react'
 import { errMsg } from '@/core/supabase'
 import type { Tournoi, TypeTournoi } from '@/core/types'
 import { Badge, EmptyState, Field, Modal, PageHeader, Spinner, useToast } from '@/core/ui'
@@ -15,27 +15,36 @@ export function TournoisListePage() {
   const taches = useTournoiTaches().data ?? []
   const [open, setOpen] = useState(false)
   const [filtre, setFiltre] = useState<'' | TypeTournoi>('')
+  const [voirTermines, setVoirTermines] = useState(false)
 
   const tous = tournois.data ?? []
-  const list = filtre ? tous.filter(t => (t.type ?? 'tournoi') === filtre) : tous
+  const nbTermines = tous.filter(t => t.statut === 'termine').length
+  const list = tous
+    .filter(t => voirTermines || t.statut !== 'termine')
+    .filter(t => !filtre || (t.type ?? 'tournoi') === filtre)
   return (
     <div>
       <PageHeader kicker="Organisation" title="Événements"
         actions={<button className="btn-primary" onClick={() => setOpen(true)}><Plus size={18} /> Nouveau</button>} />
-      {tous.some(t => (t.type ?? 'tournoi') !== 'tournoi') && (
-        <div className="mb-4 flex gap-2">
-          {[['', 'Tous'] as const, ...TYPES_TOURNOI.map(v => [v, plurielType(v)] as const)].map(([v, l]) => (
+      {(tous.some(t => (t.type ?? 'tournoi') !== 'tournoi') || nbTermines > 0) && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {tous.some(t => (t.type ?? 'tournoi') !== 'tournoi') && [['', 'Tous'] as const, ...TYPES_TOURNOI.map(v => [v, plurielType(v)] as const)].map(([v, l]) => (
             <button key={v} className={`btn ${filtre === v ? 'bg-aasc-orange text-white' : 'btn-ghost'}`} onClick={() => setFiltre(v)}>{l}</button>
           ))}
+          {nbTermines > 0 && (
+            <button className={`btn ml-auto ${voirTermines ? 'bg-white/10 text-white' : 'btn-ghost'}`} onClick={() => setVoirTermines(v => !v)}>
+              {voirTermines ? <EyeOff size={16} /> : <Eye size={16} />} {voirTermines ? 'Masquer' : 'Afficher'} les terminés ({nbTermines})
+            </button>
+          )}
         </div>
       )}
-      {tournois.isLoading ? <Spinner /> : !list.length ? <EmptyState title="Aucun événement">Créez un tournoi, un interclub ou un événement pour préparer sa checklist et ses achats.</EmptyState> : (
+      {tournois.isLoading ? <Spinner /> : !list.length ? <EmptyState title="Aucun événement">{nbTermines > 0 && !voirTermines ? 'Tous les événements sont terminés. ' : ''}Créez un tournoi, un interclub ou un événement pour préparer sa checklist et ses achats.</EmptyState> : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.map(t => {
             const p = progression(taches.filter(x => x.tournoi_id === t.id))
             const rebours = compteARebours(t.date)
             return (
-              <Link key={t.id} to={`/tournois/${t.id}`} className="card card-accent p-4 transition hover:-translate-y-0.5 hover:shadow-glow">
+              <Link key={t.id} to={`/tournois/${t.id}`} className={`card card-accent p-4 transition hover:-translate-y-0.5 hover:shadow-glow ${t.statut === 'termine' ? 'opacity-60' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <Badge tone={couleurType(t.type)}>{libelleType(t.type)}</Badge>
@@ -58,7 +67,7 @@ export function TournoisListePage() {
                     </div>
                   )}
                 </div>
-                <p className="mt-2 text-xs text-slate-500">{t.statut === 'prepa' ? 'Stock : en préparation' : 'Stock : besoins sortis'}</p>
+                <p className="mt-2 text-xs text-slate-500">{t.statut === 'prepa' ? 'En préparation' : 'Terminé'}</p>
               </Link>
             )
           })}
