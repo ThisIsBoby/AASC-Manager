@@ -32,12 +32,12 @@ export const useCordages = (adherentId?: string) =>
     },
   })
 
-/** Nombre de raquettes cordées (statut « cordée » ou « rendue ») : base de la rémunération du cordeur */
+/** Nombre de raquettes cordées (statut « cordée » ou « rendue », hors annulées) : base de la rémunération du cordeur */
 export const useNbCordagesFaits = () =>
   useQuery({
     queryKey: ['cordages', 'nb_faits'],
     queryFn: async () => {
-      const { count, error } = await supabase.from('cordages').select('id', { count: 'exact', head: true }).in('statut', ['cordee', 'rendue'])
+      const { count, error } = await supabase.from('cordages').select('id', { count: 'exact', head: true }).in('statut', ['cordee', 'rendue']).eq('annulee', false)
       if (error) throw error
       return count ?? 0
     },
@@ -73,6 +73,14 @@ export function useAnnulerVente() {
   const inv = useInvalidateBoutique()
   return useMutation({
     mutationFn: (id: string) => q(supabase.rpc('annuler_vente', { p_vente: id })),
+    onSuccess: inv,
+  })
+}
+
+export function useAnnulerCordage() {
+  const inv = useInvalidateBoutique()
+  return useMutation({
+    mutationFn: (id: string) => q(supabase.rpc('annuler_cordage', { p_cordage: id })),
     onSuccess: inv,
   })
 }

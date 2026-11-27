@@ -20,10 +20,10 @@ export function etapeSuivante(s: StatutCordage): StatutCordage | null {
 }
 
 export const venteDue = (v: Pick<Vente, 'paye' | 'annulee' | 'total'>) => (!v.paye && !v.annulee ? Number(v.total) : 0)
-export const cordageDu = (c: Pick<Cordage, 'paye' | 'prix'>) => (!c.paye ? Number(c.prix) : 0)
+export const cordageDu = (c: Pick<Cordage, 'paye' | 'annulee' | 'prix'>) => (!c.paye && !c.annulee ? Number(c.prix) : 0)
 
 /** Reste à payer global et par adhérent */
-export function resteAPayer(ventes: Pick<Vente, 'adherent_id' | 'paye' | 'annulee' | 'total'>[], cordages: Pick<Cordage, 'adherent_id' | 'paye' | 'prix'>[]) {
+export function resteAPayer(ventes: Pick<Vente, 'adherent_id' | 'paye' | 'annulee' | 'total'>[], cordages: Pick<Cordage, 'adherent_id' | 'paye' | 'annulee' | 'prix'>[]) {
   const parAdherent = new Map<string, number>()
   let total = 0
   const add = (id: string | null, m: number) => {

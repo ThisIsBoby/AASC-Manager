@@ -14,8 +14,8 @@ export function BoutiqueAccueil() {
   const stock = useStockProduits().data ?? []
   const nav = useNavigate()
 
-  const aCorder = cordages.filter(c => c.statut === 'deposee')
-  const aRendre = cordages.filter(c => c.statut === 'cordee')
+  const aCorder = cordages.filter(c => c.statut === 'deposee' && !c.annulee)
+  const aRendre = cordages.filter(c => c.statut === 'cordee' && !c.annulee)
   const du = resteAPayer(ventes, cordages)
   // Produits vendus en boutique passés sous leur seuil
   const bas = stock.filter(p => estVendu(p) && estStockBas(p))

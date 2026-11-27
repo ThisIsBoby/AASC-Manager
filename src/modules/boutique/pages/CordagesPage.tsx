@@ -23,9 +23,11 @@ export function CordagesPage() {
   // « À payer » montre tous les impayés, y compris les raquettes déjà rendues,
   // sauf si un statut précis est choisi
   const statutFiltre = paye === 'non' && statut === 'en_cours' ? '' : statut
+  // Les cordages annulés n'apparaissent que dans « Toutes »
   const list = all.filter(c =>
+    (statutFiltre === '' || !c.annulee) &&
     (statutFiltre === '' || (statutFiltre === 'en_cours' ? c.statut !== 'rendue' : c.statut === statutFiltre)) &&
-    (paye === '' || (paye === 'oui' ? c.paye || Number(c.prix) === 0 : !c.paye && Number(c.prix) > 0)))
+    (paye === '' || (!c.annulee && (paye === 'oui' ? c.paye || Number(c.prix) === 0 : !c.paye && Number(c.prix) > 0))))
 
   return (
     <div>

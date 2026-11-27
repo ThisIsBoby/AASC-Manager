@@ -113,7 +113,7 @@ export interface Cordage {
   raquette: string; cordage_ref: string; tension: string; statut: StatutCordage
   depose_le: string; corde_le: string | null; rendu_le: string | null; stock_sorti: boolean
   paye: boolean; moyen_paiement: MoyenPaiement; paye_le: string | null; note: string
-  relance_le: string | null; user_id: string | null; created_at: string
+  relance_le: string | null; annulee: boolean; user_id: string | null; created_at: string
 }
 
 export interface PaiementCordeur {

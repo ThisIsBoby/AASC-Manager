@@ -1,12 +1,63 @@
 import { useMemo, useState, type FormEvent } from 'react'
+import { Undo2 } from 'lucide-react'
+import { useAuth } from '@/core/auth/AuthProvider'
 import { errMsg } from '@/core/supabase'
-import type { MoyenPaiement, OffreCordage, StatutCordage } from '@/core/types'
+import type { Cordage, MoyenPaiement, OffreCordage, StatutCordage, Vente } from '@/core/types'
 import { Badge, Field, Modal, fmtQ, useToast } from '@/core/ui'
 import { useStockProduits } from '@/modules/stock/api'
 import { estVendu, grouperProduits } from '@/modules/stock/logic'
 import { AdherentPicker } from '@/modules/adherents/components/AdherentPicker'
-import { useCreerCordage, useEnregistrerVente, useOffresCordage, usePaiement } from '../api'
+import { useAnnulerCordage, useAnnulerVente, useCreerCordage, useEnregistrerVente, useOffresCordage, usePaiement } from '../api'
 import { MOYENS, fmtEuro, libelleMoyen, libelleStatut } from '../logic'
+
+/** Bouton « Annuler » d'une vente (admin uniquement) : la vente est barrée et les quantités reviennent en stock */
+export function BoutonAnnulerVente({ vente }: { vente: Pick<Vente, 'id' | 'libelle' | 'quantite' | 'annulee'> }) {
+  const { isAdmin } = useAuth()
+  const annuler = useAnnulerVente()
+  const toast = useToast()
+  if (!isAdmin || vente.annulee) return null
+
+  async function doAnnuler() {
+    const art = (vente.quantite > 1 ? `${vente.quantite} × ` : '') + vente.libelle
+    if (!confirm(`Annuler la vente « ${art} » ?
+
+Elle restera visible (barrée), ne comptera plus dans les montants ni les impayés, et les quantités seront remises en stock.`)) return
+    try { await annuler.mutateAsync(vente.id); toast('Vente annulée, stock remis à jour') }
+    catch (err) { toast(errMsg(err), 'err') }
+  }
+
+  return (
+    <button type="button" className="chip border border-red-400/30 text-red-300 hover:bg-red-500/10 disabled:opacity-40"
+      title="Annuler la vente (remise en stock)" disabled={annuler.isPending} onClick={e => { e.stopPropagation(); doAnnuler() }}>
+      <Undo2 size={13} /> Annuler
+    </button>
+  )
+}
+
+/** Bouton « Annuler » d'un cordage (admin uniquement) : barré, hors impayés et hors rémunération du cordeur */
+export function BoutonAnnulerCordage({ cordage }: { cordage: Pick<Cordage, 'id' | 'offre_nom' | 'raquette' | 'stock_sorti' | 'annulee'> }) {
+  const { isAdmin } = useAuth()
+  const annuler = useAnnulerCordage()
+  const toast = useToast()
+  if (!isAdmin || cordage.annulee) return null
+
+  async function doAnnuler() {
+    const nom = `Cordage ${cordage.offre_nom}${cordage.raquette ? ` (${cordage.raquette})` : ''}`
+    const stock = cordage.stock_sorti ? ' La garniture sortie sera remise en stock.' : ''
+    if (!confirm(`Annuler « ${nom} » ?
+
+Il restera visible (barré), ne comptera plus dans les impayés ni dans le compte du cordeur.${stock}`)) return
+    try { await annuler.mutateAsync(cordage.id); toast('Cordage annulé') }
+    catch (err) { toast(errMsg(err), 'err') }
+  }
+
+  return (
+    <button type="button" className="chip border border-red-400/30 text-red-300 hover:bg-red-500/10 disabled:opacity-40"
+      title="Annuler le cordage" disabled={annuler.isPending} onClick={e => { e.stopPropagation(); doAnnuler() }}>
+      <Undo2 size={13} /> Annuler
+    </button>
+  )
+}
 
 export function StatutBadge({ statut }: { statut: StatutCordage }) {
   const tone = statut === 'deposee' ? 'orange' : statut === 'cordee' ? 'blue' : 'green'

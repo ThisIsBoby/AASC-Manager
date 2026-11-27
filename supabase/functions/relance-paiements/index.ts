@@ -75,7 +75,7 @@ Deno.serve(async req => {
   const [ad, ve, co] = await Promise.all([
     admin.from('adherents').select('id, nom, prenom, email').in('id', ids),
     admin.from('ventes').select('id, adherent_id, libelle, quantite, total, created_at').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('total', 0),
-    admin.from('cordages').select('id, adherent_id, offre_nom, raquette, prix, depose_le').in('adherent_id', ids).eq('paye', false).gt('prix', 0),
+    admin.from('cordages').select('id, adherent_id, offre_nom, raquette, prix, depose_le').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('prix', 0),
   ])
   const errLecture = ad.error ?? ve.error ?? co.error
   if (errLecture) return json({ error: errLecture.message }, 500)

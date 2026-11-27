@@ -27,7 +27,7 @@ export function AdherentFichePage() {
   if (!a) return <EmptyState title="Adhérent introuvable"><Link to="/adherents" className="text-aasc-orange-soft underline">Retour à la liste</Link></EmptyState>
 
   const du = resteAPayer(ventes, cordages).total
-  const enCours = cordages.filter(c => c.statut !== 'rendue').length
+  const enCours = cordages.filter(c => c.statut !== 'rendue' && !c.annulee).length
 
   return (
     <div>

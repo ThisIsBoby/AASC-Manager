@@ -24,9 +24,10 @@ describe('boutique', () => {
         { adherent_id: 'b', paye: false, annulee: true, total: 12 },
       ],
       [
-        { adherent_id: 'a', paye: false, prix: 15 },
-        { adherent_id: 'b', paye: false, prix: 0 },
-        { adherent_id: 'b', paye: false, prix: 5 },
+        { adherent_id: 'a', paye: false, annulee: false, prix: 15 },
+        { adherent_id: 'b', paye: false, annulee: false, prix: 0 },
+        { adherent_id: 'b', paye: false, annulee: false, prix: 5 },
+        { adherent_id: 'b', paye: false, annulee: true, prix: 20 },
       ],
     )
     expect(r.total).toBe(38.5)
@@ -43,10 +44,10 @@ describe('boutique', () => {
     const v = (id: string, adherent: string, total: number, o: Partial<Vente> = {}) =>
       ({ id, adherent_id: adherent, total, paye: false, annulee: false, relance_le: null, ...o }) as Vente
     const c = (id: string, adherent: string, prix: number, o: Partial<Cordage> = {}) =>
-      ({ id, adherent_id: adherent, prix, paye: false, relance_le: null, ...o }) as Cordage
+      ({ id, adherent_id: adherent, prix, paye: false, annulee: false, relance_le: null, ...o }) as Cordage
     const g = impayesParAdherent(
       [v('v1', 'a', 10), v('v2', 'a', 8.5, { relance_le: '2026-11-01T10:00:00Z' }), v('v3', 'b', 30, { paye: true }), v('v4', 'b', 5, { annulee: true })],
-      [c('c1', 'b', 15), c('c2', 'a', 0), c('c3', 'a', 12, { relance_le: '2026-11-05T10:00:00Z' })],
+      [c('c1', 'b', 15), c('c2', 'a', 0), c('c3', 'a', 12, { relance_le: '2026-11-05T10:00:00Z' }), c('c4', 'a', 15, { annulee: true })],
     )
     expect(g.map(x => [x.adherent_id, x.montant])).toEqual([['a', 30.5], ['b', 15]])
     expect(g[0].ventes.map(x => x.id)).toEqual(['v1', 'v2'])
