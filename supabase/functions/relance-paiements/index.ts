@@ -1,15 +1,18 @@
 // =====================================================================
 // Fonction Edge « relance-paiements »
 // Envoie à chaque adhérent demandé UN e-mail récapitulant tous ses impayés
-// (ventes + cordages), via l'API Resend, puis note la date de relance.
+// (ventes + cordages), via le serveur SMTP de Gmail, puis note la date de relance.
 //
-// Secrets (supabase secrets set …) :
-//   RESEND_API_KEY     clé API Resend
-//   RELANCE_FROM       expéditeur, ex. « AASC Badminton <relances@mondomaine.fr> »
-//   RELANCE_REPLY_TO   (optionnel) adresse de réponse, ex. trésorier
+// Secrets (Supabase → Edge Functions → Secrets) :
+//   GMAIL_USER           adresse Gmail expéditrice, ex. aasc.badminton@gmail.com
+//   GMAIL_APP_PASSWORD   mot de passe d'application Google (16 lettres)
+//   RELANCE_FROM_NAME    (optionnel) nom affiché, par défaut « AASC Badminton »
+//   RELANCE_REPLY_TO     (optionnel) adresse de réponse, ex. trésorier
 // SUPABASE_URL, SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY sont fournis par Supabase.
+// Port 465 (SSL) : Supabase bloque les ports SMTP 25 et 587.
 // =====================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4'
+import nodemailer from 'npm:nodemailer@6.9.16'
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -46,10 +49,11 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Méthode non autorisée' }, 405)
 
-  const apiKey = Deno.env.get('RESEND_API_KEY')
-  const from = Deno.env.get('RELANCE_FROM')
+  const gmailUser = (Deno.env.get('GMAIL_USER') ?? '').trim()
+  const gmailPass = (Deno.env.get('GMAIL_APP_PASSWORD') ?? '').replace(/\s+/g, '')
+  const fromName = Deno.env.get('RELANCE_FROM_NAME') || 'AASC Badminton'
   const replyTo = Deno.env.get('RELANCE_REPLY_TO') || undefined
-  if (!apiKey || !from) return json({ error: 'Envoi d\'e-mails non configuré : secrets RESEND_API_KEY et RELANCE_FROM manquants.' }, 500)
+  if (!gmailUser || !gmailPass) return json({ error: 'Envoi d\'e-mails non configuré : secrets GMAIL_USER et GMAIL_APP_PASSWORD manquants.' }, 500)
 
   // 1. L'appelant doit être un utilisateur actif de l'application
   const url = Deno.env.get('SUPABASE_URL')!
@@ -93,27 +97,42 @@ Deno.serve(async req => {
     aEnvoyer.push({ adherent_id: a.id, email, montant: total, ventes: ventes.map(v => v.id), cordages: cordages.map(c => c.id), mail: composer(a.prenom, a.nom, lignes, total, message) })
   }
 
-  // 3. Envoi par lots de 100 (API batch de Resend)
+  if (!aEnvoyer.length) return json(res)
+
+  // 3. Envoi un par un via Gmail (connexion SMTP réutilisée)
+  const transport = nodemailer.createTransport({
+    host: 'smtp.gmail.com', port: 465, secure: true, pool: true, maxConnections: 1,
+    auth: { user: gmailUser, pass: gmailPass },
+  })
   const maintenant = new Date().toISOString()
-  for (let i = 0; i < aEnvoyer.length; i += 100) {
-    const lot = aEnvoyer.slice(i, i + 100)
-    const r = await fetch('https://api.resend.com/emails/batch', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(lot.map(x => ({ from, to: [x.email], reply_to: replyTo, ...x.mail }))),
-    })
-    if (!r.ok) {
-      const detail = await r.text().catch(() => '')
-      lot.forEach(x => res.erreurs.push({ adherent_id: x.adherent_id, message: `Resend ${r.status} ${detail}`.slice(0, 300) }))
-      continue
+  const vIds: string[] = [], cIds: string[] = []
+  let erreurConnexion = ''
+  try {
+    for (const x of aEnvoyer) {
+      if (erreurConnexion) { res.erreurs.push({ adherent_id: x.adherent_id, message: erreurConnexion }); continue }
+      try {
+        await transport.sendMail({ from: { name: fromName, address: gmailUser }, to: x.email, replyTo, ...x.mail })
+        vIds.push(...x.ventes); cIds.push(...x.cordages)
+        res.envoyes.push({ adherent_id: x.adherent_id, email: x.email, montant: x.montant })
+      } catch (e) {
+        const msg = (e instanceof Error ? e.message : String(e)).slice(0, 250)
+        if (/535|Invalid login|Username and Password|EAUTH/i.test(msg)) {
+          // Identifiants refusés : inutile d'essayer les suivants
+          erreurConnexion = 'Gmail refuse la connexion : vérifiez GMAIL_USER et le mot de passe d\'application. ' + msg
+          res.erreurs.push({ adherent_id: x.adherent_id, message: erreurConnexion })
+        } else {
+          res.erreurs.push({ adherent_id: x.adherent_id, message: 'Gmail : ' + msg })
+        }
+      }
     }
-    const vIds = lot.flatMap(x => x.ventes), cIds = lot.flatMap(x => x.cordages)
-    await Promise.all([
-      vIds.length ? admin.from('ventes').update({ relance_le: maintenant }).in('id', vIds) : null,
-      cIds.length ? admin.from('cordages').update({ relance_le: maintenant }).in('id', cIds) : null,
-    ])
-    lot.forEach(x => res.envoyes.push({ adherent_id: x.adherent_id, email: x.email, montant: x.montant }))
+  } finally {
+    transport.close()
   }
+
+  await Promise.all([
+    vIds.length ? admin.from('ventes').update({ relance_le: maintenant }).in('id', vIds) : null,
+    cIds.length ? admin.from('cordages').update({ relance_le: maintenant }).in('id', cIds) : null,
+  ])
 
   return json(res)
 })
