@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../supabase'
 import { Logo } from '../ui'
 import { applyTheme, getTheme, type Theme } from '../theme'
+import { PullToRefresh } from './PullToRefresh'
 
 function usePendingCount(enabled: boolean) {
   return useQuery({
@@ -155,6 +156,7 @@ export function AppShell() {
       )}
 
       <QuickActionSheet open={sheet} onClose={() => setSheet(false)} />
+      <PullToRefresh />
     </div>
     </QuickActionsProvider>
   )

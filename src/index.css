@@ -5,6 +5,8 @@
 @layer base {
   :root { color-scheme: dark; }
   html, body, #root { min-height: 100%; }
+  /* Désactive le « tirer pour actualiser » natif : remplacé par celui de l'application (PullToRefresh). */
+  html, body { overscroll-behavior-y: none; }
   body {
     @apply bg-aasc-night text-slate-100 font-sans antialiased;
     background-image:
