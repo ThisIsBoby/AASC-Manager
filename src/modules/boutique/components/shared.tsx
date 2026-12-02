@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Pencil, Undo2 } from 'lucide-react'
+import { ChevronRight, Pencil, Undo2 } from 'lucide-react'
 import { useAuth } from '@/core/auth/AuthProvider'
 import { errMsg } from '@/core/supabase'
 import type { Cordage, MoyenPaiement, OffreCordage, StatutCordage, Vente } from '@/core/types'
@@ -7,8 +7,8 @@ import { Badge, Field, Modal, fmtQ, useToast } from '@/core/ui'
 import { useStockProduits } from '@/modules/stock/api'
 import { estVendu, grouperProduits } from '@/modules/stock/logic'
 import { AdherentPicker } from '@/modules/adherents/components/AdherentPicker'
-import { useAnnulerCordage, useAnnulerVente, useCreerCordage, useEnregistrerVente, useModifierCordage, useModifierVente, useOffresCordage, usePaiement } from '../api'
-import { MOYENS, fmtEuro, libelleMoyen, libelleStatut } from '../logic'
+import { useAnnulerCordage, useAnnulerVente, useAvancerCordage, useCreerCordage, useEnregistrerVente, useModifierCordage, useModifierVente, useOffresCordage, usePaiement } from '../api'
+import { MOYENS, STATUTS, etapeSuivante, fmtEuro, libelleMoyen, libelleStatut } from '../logic'
 
 /** Bouton « Annuler » d'une vente (admin uniquement) : la vente est barrée et les quantités reviennent en stock */
 export function BoutonAnnulerVente({ vente }: { vente: Pick<Vente, 'id' | 'libelle' | 'quantite' | 'annulee'> }) {
@@ -42,7 +42,7 @@ export function BoutonAnnulerCordage({ cordage }: { cordage: Pick<Cordage, 'id' 
   if (!isAdmin || cordage.annulee) return null
 
   async function doAnnuler() {
-    const nom = `Cordage ${cordage.offre_nom}${cordage.raquette ? ` (${cordage.raquette})` : ''}`
+    const nom = `${/cordage/i.test(cordage.offre_nom) ? "" : "Cordage "}${cordage.offre_nom}${cordage.raquette ? ` (${cordage.raquette})` : ''}`
     const stock = cordage.stock_sorti ? ' La garniture sortie sera remise en stock.' : ''
     if (!confirm(`Annuler « ${nom} » ?
 
@@ -175,6 +175,30 @@ export function BoutonModifierCordage({ cordage }: { cordage: Cordage }) {
         </form>
       </Modal>
     </>
+  )
+}
+
+/** Bouton pour passer un cordage à l'étape suivante (déposée → cordée → rendue) */
+export function BoutonEtapeSuivante({ cordage }: { cordage: Pick<Cordage, 'id' | 'statut' | 'annulee'> }) {
+  const avancer = useAvancerCordage()
+  const toast = useToast()
+  const next = cordage.annulee ? null : etapeSuivante(cordage.statut)
+  if (!next) return null
+  const etape = STATUTS.find(s => s.v === next)
+
+  async function suivant() {
+    try {
+      const warn = await avancer.mutateAsync({ id: cordage.id, statut: next! })
+      if (warn) toast(warn, 'err')
+      else toast(next === 'cordee' ? 'Raquette cordée' : 'Raquette rendue')
+    } catch (err) { toast(errMsg(err), 'err') }
+  }
+
+  return (
+    <button className="chip border border-white/10 text-slate-300 hover:bg-white/5" disabled={avancer.isPending}
+      onClick={e => { e.stopPropagation(); suivant() }} title={etape?.action}>
+      {etape?.label} <ChevronRight size={12} />
+    </button>
   )
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Cordage, Vente } from '@/core/types'
-import { etapeSuivante, fmtEuro, impayesParAdherent, relanceRecente, resteAPayer, soldeCordeur } from './logic'
+import { etapeSuivante, fmtEuro, impayesParAdherent, relanceRecente, resteAPayer, soldeCordeur, ventesParAdherent } from './logic'
 
 describe('boutique', () => {
   it('calcule le solde du cordeur (5 € par raquette)', () => {
@@ -54,6 +54,22 @@ describe('boutique', () => {
     expect(g[0].cordages.map(x => x.id)).toEqual(['c3'])
     expect(g[0].derniereRelance).toBe('2026-11-05T10:00:00Z')
     expect(g[1].derniereRelance).toBeNull()
+  })
+
+  it('regroupe toutes les ventes et cordages par adhérent', () => {
+    const v = (id: string, adherent: string | null, total: number, date: string, o: Partial<Vente> = {}) =>
+      ({ id, adherent_id: adherent, total, created_at: date, paye: false, annulee: false, relance_le: null, ...o }) as Vente
+    const c = (id: string, adherent: string, prix: number, date: string, o: Partial<Cordage> = {}) =>
+      ({ id, adherent_id: adherent, prix, depose_le: date, paye: false, annulee: false, relance_le: null, ...o }) as Cordage
+    const g = ventesParAdherent(
+      [v('v1', 'a', 10, '2026-11-01', { paye: true }), v('v2', 'b', 8, '2026-11-03'), v('v3', 'c', 20, '2026-11-10', { paye: true }), v('v4', 'b', 5, '2026-11-04', { annulee: true })],
+      [c('c1', 'a', 15, '2026-11-02', { paye: true }), c('c2', 'b', 12, '2026-11-05', { relance_le: '2026-11-06' })],
+    )
+    // Impayés d'abord (b), puis par activité la plus récente (c avant a)
+    expect(g.map(x => [x.adherent_id, x.montant, x.du])).toEqual([['b', 20, 20], ['c', 20, 0], ['a', 25, 0]])
+    expect(g[0].lignes.map(l => l.id)).toEqual(['c2', 'v4', 'v2'])
+    expect(g[0].derniereRelance).toBe('2026-11-06')
+    expect(g[2].lignes.map(l => l.type)).toEqual(['cordage', 'vente'])
   })
 
   it('détecte une relance récente', () => {

@@ -79,3 +79,48 @@ export function soldeCordeur(nbCordages: number, paiements: { montant: number }[
   const paye = Math.round(paiements.reduce((s, p) => s + Number(p.montant), 0) * 100) / 100
   return { gagne, paye, reste: Math.round((gagne - paye) * 100) / 100 }
 }
+
+/** Une ligne du tableau des ventes : achat boutique ou cordage */
+export type LigneVente =
+  | { type: 'vente'; id: string; date: string; montant: number; du: number; annulee: boolean; vente: Vente }
+  | { type: 'cordage'; id: string; date: string; montant: number; du: number; annulee: boolean; cordage: Cordage }
+
+/** Toutes les ventes (boutique + cordages) d'un adhérent */
+export interface VentesAdherent {
+  adherent_id: string
+  lignes: LigneVente[]
+  /** Montant hors lignes annulées */
+  montant: number
+  /** Reste à payer */
+  du: number
+  /** Date de la ligne la plus récente */
+  derniere: string
+  /** Relance la plus récente parmi ses lignes impayées */
+  derniereRelance: string | null
+}
+
+/** Regroupe ventes et cordages par adhérent ; lignes de la plus récente à la plus ancienne.
+ *  Tri : impayés d'abord (du plus gros reste dû), puis par activité la plus récente. */
+export function ventesParAdherent(ventes: Vente[], cordages: Cordage[]): VentesAdherent[] {
+  const m = new Map<string, VentesAdherent>()
+  const add = (id: string | null, l: LigneVente, relance: string | null) => {
+    const k = id ?? ''
+    let g = m.get(k)
+    if (!g) m.set(k, g = { adherent_id: k, lignes: [], montant: 0, du: 0, derniere: '', derniereRelance: null })
+    g.lignes.push(l)
+    if (!l.annulee) g.montant += l.montant
+    g.du += l.du
+    if (l.date > g.derniere) g.derniere = l.date
+    if (l.du > 0 && relance && (!g.derniereRelance || relance > g.derniereRelance)) g.derniereRelance = relance
+  }
+  ventes.forEach(v => add(v.adherent_id, { type: 'vente', id: v.id, date: v.created_at, montant: Number(v.total), du: venteDue(v), annulee: v.annulee, vente: v }, v.relance_le))
+  cordages.forEach(c => add(c.adherent_id, { type: 'cordage', id: c.id, date: c.depose_le, montant: Number(c.prix), du: cordageDu(c), annulee: c.annulee, cordage: c }, c.relance_le))
+  return [...m.values()]
+    .map(g => ({
+      ...g,
+      montant: Math.round(g.montant * 100) / 100,
+      du: Math.round(g.du * 100) / 100,
+      lignes: g.lignes.sort((a, b) => b.date.localeCompare(a.date)),
+    }))
+    .sort((a, b) => (b.du > 0 ? 1 : 0) - (a.du > 0 ? 1 : 0) || b.du - a.du || b.derniere.localeCompare(a.derniere))
+}

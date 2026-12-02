@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, ChevronRight, Mail, Send } from 'lucide-react'
 import { errMsg } from '@/core/supabase'
 import type { Adherent } from '@/core/types'
-import { Field, Modal, useToast } from '@/core/ui'
+import { Badge, Field, Modal, useToast } from '@/core/ui'
 import { fmtDate } from '@/modules/stock/components/shared'
 import { useAdherentsMap } from '@/modules/adherents/api'
 import { nomComplet } from '@/modules/adherents/logic'
 import { useCordages, useRelancer, useVentes, type ResultatRelance } from '../api'
-import { fmtEuro, impayesParAdherent, relanceRecente, type ImpayesAdherent } from '../logic'
-import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonModifierCordage, BoutonModifierVente, PaiementCell } from './shared'
+import { fmtEuro, impayesParAdherent, relanceRecente, type ImpayesAdherent, type LigneVente, type VentesAdherent } from '../logic'
+import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonModifierCordage, BoutonModifierVente, BoutonEtapeSuivante, PaiementCell, StatutBadge } from './shared'
 
 const emailValide = (a?: Adherent) => Boolean(a && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email.trim()))
 
@@ -18,14 +18,6 @@ function bilan(r: ResultatRelance) {
   if (r.sans_email.length) parts.push(`${r.sans_email.length} sans e-mail`)
   if (r.erreurs.length) parts.push(`${r.erreurs.length} en erreur`)
   return parts.join(' · ')
-}
-
-/** Résumé compact des lignes impayées d'un adhérent */
-function resume(g: ImpayesAdherent) {
-  return [
-    ...g.ventes.map(v => (v.quantite > 1 ? `${v.quantite} × ` : '') + v.libelle),
-    ...g.cordages.map(c => `Cordage ${c.offre_nom}`),
-  ].join(' · ')
 }
 
 /** Bouton « Relancer » d'un adhérent : un seul e-mail pour tous ses impayés */
@@ -67,8 +59,8 @@ export function BoutonRelanceLigne({ adherentId }: { adherentId: string | null }
   return <BoutonRelance groupe={groupe} adherent={adherent} compact />
 }
 
-/** Impayés regroupés par adhérent : une ligne par personne, dépliable pour encaisser ligne à ligne */
-export function ImpayesParAdherentTable({ groupes }: { groupes: ImpayesAdherent[] }) {
+/** Toutes les ventes (boutique + cordages) regroupées par adhérent : une ligne par personne, dépliable */
+export function VentesParAdherentTable({ groupes }: { groupes: VentesAdherent[] }) {
   const adherents = useAdherentsMap()
   const [ouverts, setOuverts] = useState<Set<string>>(new Set())
   const basculer = (id: string) => setOuverts(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -76,12 +68,19 @@ export function ImpayesParAdherentTable({ groupes }: { groupes: ImpayesAdherent[
   return (
     <div className="card overflow-x-auto">
       <table className="table-sport">
-        <thead><tr><th className="w-8" /><th>Adhérent</th><th>À payer</th><th className="text-right">Total</th><th /></tr></thead>
+        <thead><tr>
+          <th className="w-8" /><th>Adhérent</th><th className="hidden sm:table-cell">Achats</th>
+          <th className="text-right">Montant</th><th className="text-right">Reste dû</th><th />
+        </tr></thead>
         <tbody>
           {groupes.map(g => {
             const a = adherents.get(g.adherent_id)
             const ouvert = ouverts.has(g.adherent_id)
-            const nb = g.ventes.length + g.cordages.length
+            const nbV = g.lignes.filter(l => l.type === 'vente' && !l.annulee).length
+            const nbC = g.lignes.filter(l => l.type === 'cordage' && !l.annulee).length
+            const aCorder = g.lignes.filter(l => l.type === 'cordage' && !l.annulee && l.cordage.statut === 'deposee').length
+            const aRendre = g.lignes.filter(l => l.type === 'cordage' && !l.annulee && l.cordage.statut === 'cordee').length
+            const groupeRelance = { adherent_id: g.adherent_id, ventes: [], cordages: [], montant: g.du, derniereRelance: g.derniereRelance }
             return (
               <Fragment key={g.adherent_id || 'aucun'}>
                 <tr className="cursor-pointer" onClick={() => basculer(g.adherent_id)}>
@@ -89,37 +88,57 @@ export function ImpayesParAdherentTable({ groupes }: { groupes: ImpayesAdherent[
                   <td>
                     {a ? <Link to={`/adherents/${a.id}`} onClick={e => e.stopPropagation()} className="font-semibold hover:text-aasc-orange-soft hover:underline">{nomComplet(a)}</Link>
                       : <span className="text-slate-500">Sans adhérent</span>}
-                    {a && !emailValide(a) && <p className="text-[11px] text-slate-500">pas d'e-mail</p>}
-                  </td>
-                  <td className="max-w-xs">
-                    <p className="truncate text-sm">{resume(g)}</p>
                     <p className="text-[11px] text-slate-500">
-                      {nb} ligne{nb > 1 ? 's' : ''}{g.derniereRelance && ` · relancé le ${fmtDate(g.derniereRelance, 'dd/MM')}`}
+                      dernière le {fmtDate(g.derniere, 'dd/MM/yy')}
+                      {g.du > 0 && g.derniereRelance && ` · relancé le ${fmtDate(g.derniereRelance, 'dd/MM')}`}
+                      {g.du > 0 && a && !emailValide(a) && " · pas d'e-mail"}
                     </p>
                   </td>
-                  <td className="whitespace-nowrap text-right font-semibold tabular-nums text-red-300">{fmtEuro(g.montant)}</td>
-                  <td className="text-right" onClick={e => e.stopPropagation()}>{a && <BoutonRelance groupe={g} adherent={a} />}</td>
+                  <td className="hidden max-w-xs sm:table-cell">
+                    <p className="text-sm">
+                      {[nbV && `${nbV} achat${nbV > 1 ? 's' : ''}`, nbC && `${nbC} cordage${nbC > 1 ? 's' : ''}`].filter(Boolean).join(' · ') || '—'}
+                      {aCorder > 0 && <span className="ml-1.5"><Badge tone="orange">{aCorder} à corder</Badge></span>}
+                      {aRendre > 0 && <span className="ml-1.5"><Badge tone="blue">{aRendre} à rendre</Badge></span>}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">{g.lignes.filter(l => !l.annulee).map(libelleLigne).join(' · ')}</p>
+                  </td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{fmtEuro(g.montant)}</td>
+                  <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${g.du > 0 ? 'text-red-300' : 'text-emerald-300'}`}>{g.du > 0 ? fmtEuro(g.du) : 'Soldé'}</td>
+                  <td className="text-right" onClick={e => e.stopPropagation()}>{a && g.du > 0 && <BoutonRelance groupe={groupeRelance} adherent={a} />}</td>
                 </tr>
-                {ouvert && [
-                  ...g.ventes.map(v => ({ key: v.id, date: v.created_at, libelle: (v.quantite > 1 ? `${v.quantite} × ` : '') + v.libelle, montant: v.total, relance: v.relance_le,
-                    cell: <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <PaiementCell table="ventes" id={v.id} paye={v.paye} moyen={v.moyen_paiement} montant={v.total} />
-                      <BoutonModifierVente vente={v} />
-                      <BoutonAnnulerVente vente={v} />
-                    </div> })),
-                  ...g.cordages.map(c => ({ key: c.id, date: c.depose_le, libelle: `Cordage ${c.offre_nom}${c.raquette ? ` · ${c.raquette}` : ''}`, montant: c.prix, relance: c.relance_le,
-                    cell: <div className="flex flex-wrap items-center justify-end gap-1.5">
-                      <PaiementCell table="cordages" id={c.id} paye={c.paye} moyen={c.moyen_paiement} montant={c.prix} />
-                      <BoutonModifierCordage cordage={c} />
-                      <BoutonAnnulerCordage cordage={c} />
-                    </div> })),
-                ].sort((x, y) => x.date.localeCompare(y.date)).map(l => (
-                  <tr key={l.key} className="bg-white/[0.02] text-sm">
+                {ouvert && g.lignes.map(l => (
+                  <tr key={l.id} className={`bg-white/[0.02] text-sm ${l.annulee ? 'opacity-50' : ''}`}>
                     <td />
                     <td className="whitespace-nowrap text-slate-400">{fmtDate(l.date, 'dd/MM/yy')}</td>
-                    <td>{l.libelle}{l.relance && <p className="text-[11px] text-slate-500">relancé le {fmtDate(l.relance, 'dd/MM')}</p>}</td>
-                    <td className="whitespace-nowrap text-right tabular-nums">{fmtEuro(l.montant)}</td>
-                    <td className="text-right">{l.cell}</td>
+                    <td className="hidden sm:table-cell">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={l.type === 'cordage' ? 'blue' : 'orange'}>{l.type === 'cordage' ? 'Cordage' : 'Boutique'}</Badge>
+                        <span className={l.annulee ? 'line-through' : ''}>{libelleLigne(l)}</span>
+                        {l.type === 'cordage' && !l.annulee && <><StatutBadge statut={l.cordage.statut} /><BoutonEtapeSuivante cordage={l.cordage} /></>}
+                      </div>
+                      {l.type === 'cordage' && !l.annulee && (l.cordage.rendu_le ? <p className="text-[11px] text-slate-500">rendue le {fmtDate(l.cordage.rendu_le, 'dd/MM')}</p>
+                        : l.cordage.corde_le ? <p className="text-[11px] text-slate-500">cordée le {fmtDate(l.cordage.corde_le, 'dd/MM')}</p> : null)}
+                      {(l.type === 'vente' ? l.vente.note : l.cordage.note) && <p className="text-xs text-slate-500">{l.type === 'vente' ? l.vente.note : l.cordage.note}</p>}
+                    </td>
+                    <td className="whitespace-nowrap text-right tabular-nums">
+                      <span className="sm:hidden block text-left text-xs text-slate-400">{libelleLigne(l)}</span>
+                      {fmtEuro(l.montant)}
+                    </td>
+                    <td colSpan={2} className="text-right">
+                      {l.annulee ? <span className="text-xs text-slate-500">Annulé{l.type === 'vente' ? 'e' : ''}</span> : (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          {l.type === 'vente' ? <>
+                            <PaiementCell table="ventes" id={l.id} paye={l.vente.paye} moyen={l.vente.moyen_paiement} montant={l.vente.total} />
+                            <BoutonModifierVente vente={l.vente} />
+                            <BoutonAnnulerVente vente={l.vente} />
+                          </> : <>
+                            <PaiementCell table="cordages" id={l.id} paye={l.cordage.paye} moyen={l.cordage.moyen_paiement} montant={l.cordage.prix} />
+                            <BoutonModifierCordage cordage={l.cordage} />
+                            <BoutonAnnulerCordage cordage={l.cordage} />
+                          </>}
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </Fragment>
@@ -129,6 +148,13 @@ export function ImpayesParAdherentTable({ groupes }: { groupes: ImpayesAdherent[
       </table>
     </div>
   )
+}
+
+/** Libellé d'une ligne ; « Cordage » n'est ajouté que si le nom de l'offre ne le contient pas déjà */
+const libelleLigne = (l: LigneVente) => {
+  if (l.type === 'vente') return (l.vente.quantite > 1 ? `${l.vente.quantite} × ` : '') + l.vente.libelle
+  const nom = /cordage/i.test(l.cordage.offre_nom) ? l.cordage.offre_nom : `Cordage ${l.cordage.offre_nom}`
+  return nom + (l.cordage.raquette ? ` · ${l.cordage.raquette}` : '')
 }
 
 /** Relance globale : choix des adhérents puis un e-mail chacun */

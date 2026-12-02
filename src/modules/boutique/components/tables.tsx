@@ -1,15 +1,11 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
-import { errMsg } from '@/core/supabase'
 import type { Cordage, Vente } from '@/core/types'
-import { useToast } from '@/core/ui'
 import { fmtDate } from '@/modules/stock/components/shared'
 import { useAdherentsMap } from '@/modules/adherents/api'
 import { nomComplet } from '@/modules/adherents/logic'
-import { useAvancerCordage } from '../api'
-import { STATUTS, etapeSuivante, fmtEuro } from '../logic'
+import { fmtEuro } from '../logic'
 import { BoutonRelanceLigne } from './relances'
-import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonModifierCordage, BoutonModifierVente, PaiementCell, StatutBadge } from './shared'
+import { BoutonAnnulerCordage, BoutonAnnulerVente, BoutonEtapeSuivante, BoutonModifierCordage, BoutonModifierVente, PaiementCell, StatutBadge } from './shared'
 
 function NomAdherent({ id }: { id: string | null }) {
   const a = useAdherentsMap().get(id ?? '')
@@ -53,19 +49,6 @@ export function VentesTable({ ventes, avecAdherent = true }: { ventes: Vente[]; 
 }
 
 export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cordage[]; avecAdherent?: boolean }) {
-  const avancer = useAvancerCordage()
-  const toast = useToast()
-
-  async function suivant(c: Cordage) {
-    const next = etapeSuivante(c.statut)
-    if (!next) return
-    try {
-      const warn = await avancer.mutateAsync({ id: c.id, statut: next })
-      if (warn) toast(warn, 'err')
-      else toast(next === 'cordee' ? 'Raquette cordée' : 'Raquette rendue')
-    } catch (err) { toast(errMsg(err), 'err') }
-  }
-
   return (
     <div className="card overflow-x-auto">
       <table className="table-sport">
@@ -74,7 +57,6 @@ export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cor
         </tr></thead>
         <tbody>
           {cordages.map(c => {
-            const next = c.annulee ? null : etapeSuivante(c.statut)
             return (
               <tr key={c.id} className={c.annulee ? 'opacity-50' : ''}>
                 <td className="whitespace-nowrap text-slate-400">{fmtDate(c.depose_le, 'dd/MM/yy')}</td>
@@ -87,12 +69,7 @@ export function CordagesTable({ cordages, avecAdherent = true }: { cordages: Cor
                 <td>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatutBadge statut={c.statut} />
-                    {next && (
-                      <button className="chip border border-white/10 text-slate-300 hover:bg-white/5" disabled={avancer.isPending} onClick={() => suivant(c)}
-                        title={STATUTS.find(s => s.v === next)?.action}>
-                        {STATUTS.find(s => s.v === next)?.label} <ChevronRight size={12} />
-                      </button>
-                    )}
+                    <BoutonEtapeSuivante cordage={c} />
                   </div>
                   {c.rendu_le ? <p className="mt-0.5 text-[11px] text-slate-500">rendue le {fmtDate(c.rendu_le, 'dd/MM')}</p>
                     : c.corde_le ? <p className="mt-0.5 text-[11px] text-slate-500">cordée le {fmtDate(c.corde_le, 'dd/MM')}</p> : null}

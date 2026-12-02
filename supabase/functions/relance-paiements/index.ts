@@ -26,19 +26,19 @@ const euro = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', curre
 const date = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Paris' })
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
-type Ligne = { date: string; libelle: string; montant: number }
+type Ligne = { date: string; libelle: string; note: string; montant: number }
 
 function composer(prenom: string, nom: string, lignes: Ligne[], total: number, message: string) {
   const bonjour = `Bonjour ${prenom || nom},`
   const intro = `Sauf erreur de notre part, il reste ${euro(total)} à régler au club AASC Badminton :`
   const fin = 'Vous pouvez régler en espèces, par chèque ou par virement auprès d\'un membre du bureau lors d\'un créneau.\n' +
     'Si vous avez déjà réglé, merci de ne pas tenir compte de ce message.'
-  const text = [bonjour, '', intro, ...lignes.map(l => `  • ${date(l.date)} — ${l.libelle} : ${euro(l.montant)}`), '',
+  const text = [bonjour, '', intro, ...lignes.map(l => `  • ${date(l.date)} — ${l.libelle}${l.note ? ` (${l.note})` : ''} : ${euro(l.montant)}`), '',
     message ? message + '\n' : '', fin, '', 'Sportivement,', 'AASC Cléry St-André Badminton'].join('\n')
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b;line-height:1.5">
 <p>${esc(bonjour)}</p><p>${esc(intro)}</p>
 <table style="border-collapse:collapse;margin:8px 0">${lignes.map(l =>
-    `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${date(l.date)}</td><td style="padding:4px 12px 4px 0">${esc(l.libelle)}</td><td style="padding:4px 0;text-align:right;white-space:nowrap">${euro(l.montant)}</td></tr>`).join('')}
+    `<tr><td style="padding:4px 12px 4px 0;color:#64748b">${date(l.date)}</td><td style="padding:4px 12px 4px 0">${esc(l.libelle)}${l.note ? `<br><span style="font-size:12px;color:#64748b">${esc(l.note)}</span>` : ''}</td><td style="padding:4px 0;text-align:right;white-space:nowrap">${euro(l.montant)}</td></tr>`).join('')}
 <tr><td></td><td style="padding:6px 12px 0 0;font-weight:bold;border-top:1px solid #cbd5e1">Total</td><td style="padding:6px 0 0;font-weight:bold;text-align:right;border-top:1px solid #cbd5e1">${euro(total)}</td></tr></table>
 ${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}
 <p>${esc(fin).replace(/\n/g, '<br>')}</p><p>Sportivement,<br>AASC Cléry St-André Badminton</p></div>`
@@ -74,8 +74,8 @@ Deno.serve(async req => {
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
   const [ad, ve, co] = await Promise.all([
     admin.from('adherents').select('id, nom, prenom, email').in('id', ids),
-    admin.from('ventes').select('id, adherent_id, libelle, quantite, total, created_at').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('total', 0),
-    admin.from('cordages').select('id, adherent_id, offre_nom, raquette, prix, depose_le').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('prix', 0),
+    admin.from('ventes').select('id, adherent_id, libelle, quantite, total, note, created_at').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('total', 0),
+    admin.from('cordages').select('id, adherent_id, offre_nom, raquette, prix, note, depose_le').in('adherent_id', ids).eq('paye', false).eq('annulee', false).gt('prix', 0),
   ])
   const errLecture = ad.error ?? ve.error ?? co.error
   if (errLecture) return json({ error: errLecture.message }, 500)
@@ -90,8 +90,8 @@ Deno.serve(async req => {
     const email = String(a.email ?? '').trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { res.sans_email.push(a.id); continue }
     const lignes: Ligne[] = [
-      ...ventes.map(v => ({ date: v.created_at, libelle: (v.quantite > 1 ? `${v.quantite} × ` : '') + v.libelle, montant: Number(v.total) })),
-      ...cordages.map(c => ({ date: c.depose_le, libelle: `Cordage ${c.offre_nom}${c.raquette ? ` (${c.raquette})` : ''}`, montant: Number(c.prix) })),
+      ...ventes.map(v => ({ date: v.created_at, libelle: (v.quantite > 1 ? `${v.quantite} × ` : '') + v.libelle, note: String(v.note ?? '').trim(), montant: Number(v.total) })),
+      ...cordages.map(c => ({ date: c.depose_le, libelle: `${/cordage/i.test(c.offre_nom) ? "" : "Cordage "}${c.offre_nom}${c.raquette ? ` (${c.raquette})` : ''}`, note: String(c.note ?? '').trim(), montant: Number(c.prix) })),
     ].sort((x, y) => x.date.localeCompare(y.date))
     const total = Math.round(lignes.reduce((s, l) => s + l.montant, 0) * 100) / 100
     aEnvoyer.push({ adherent_id: a.id, email, montant: total, ventes: ventes.map(v => v.id), cordages: cordages.map(c => c.id), mail: composer(a.prenom, a.nom, lignes, total, message) })
