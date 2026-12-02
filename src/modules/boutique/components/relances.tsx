@@ -70,7 +70,7 @@ export function VentesParAdherentTable({ groupes }: { groupes: VentesAdherent[] 
       <table className="table-sport">
         <thead><tr>
           <th className="w-8" /><th>Adhérent</th><th className="hidden sm:table-cell">Achats</th>
-          <th className="text-right">Montant</th><th className="text-right">Reste dû</th><th />
+          <th className="hidden text-right sm:table-cell">Montant</th><th className="whitespace-nowrap text-right">Reste dû</th><th />
         </tr></thead>
         <tbody>
           {groupes.map(g => {
@@ -102,50 +102,73 @@ export function VentesParAdherentTable({ groupes }: { groupes: VentesAdherent[] 
                     </p>
                     <p className="truncate text-[11px] text-slate-500">{g.lignes.filter(l => !l.annulee).map(libelleLigne).join(' · ')}</p>
                   </td>
-                  <td className="whitespace-nowrap text-right tabular-nums">{fmtEuro(g.montant)}</td>
+                  <td className="hidden whitespace-nowrap text-right tabular-nums sm:table-cell">{fmtEuro(g.montant)}</td>
                   <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${g.du > 0 ? 'text-red-300' : 'text-emerald-300'}`}>{g.du > 0 ? fmtEuro(g.du) : 'Soldé'}</td>
                   <td className="text-right" onClick={e => e.stopPropagation()}>{a && g.du > 0 && <BoutonRelance groupe={groupeRelance} adherent={a} />}</td>
                 </tr>
                 {ouvert && g.lignes.map(l => (
-                  <tr key={l.id} className={`bg-white/[0.02] text-sm ${l.annulee ? 'opacity-50' : ''}`}>
-                    <td />
-                    <td className="whitespace-nowrap text-slate-400">{fmtDate(l.date, 'dd/MM/yy')}</td>
-                    <td className="hidden sm:table-cell">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge tone={l.type === 'cordage' ? 'blue' : 'orange'}>{l.type === 'cordage' ? 'Cordage' : 'Boutique'}</Badge>
-                        <span className={l.annulee ? 'line-through' : ''}>{libelleLigne(l)}</span>
-                        {l.type === 'cordage' && !l.annulee && <><StatutBadge statut={l.cordage.statut} /><BoutonEtapeSuivante cordage={l.cordage} /></>}
-                      </div>
-                      {l.type === 'cordage' && !l.annulee && (l.cordage.rendu_le ? <p className="text-[11px] text-slate-500">rendue le {fmtDate(l.cordage.rendu_le, 'dd/MM')}</p>
-                        : l.cordage.corde_le ? <p className="text-[11px] text-slate-500">cordée le {fmtDate(l.cordage.corde_le, 'dd/MM')}</p> : null)}
-                      {(l.type === 'vente' ? l.vente.note : l.cordage.note) && <p className="text-xs text-slate-500">{l.type === 'vente' ? l.vente.note : l.cordage.note}</p>}
-                    </td>
-                    <td className="whitespace-nowrap text-right tabular-nums">
-                      <span className="sm:hidden block text-left text-xs text-slate-400">{libelleLigne(l)}</span>
-                      {fmtEuro(l.montant)}
-                    </td>
-                    <td colSpan={2} className="text-right">
-                      {l.annulee ? <span className="text-xs text-slate-500">Annulé{l.type === 'vente' ? 'e' : ''}</span> : (
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {l.type === 'vente' ? <>
-                            <PaiementCell table="ventes" id={l.id} paye={l.vente.paye} moyen={l.vente.moyen_paiement} montant={l.vente.total} />
-                            <BoutonModifierVente vente={l.vente} />
-                            <BoutonAnnulerVente vente={l.vente} />
-                          </> : <>
-                            <PaiementCell table="cordages" id={l.id} paye={l.cordage.paye} moyen={l.cordage.moyen_paiement} montant={l.cordage.prix} />
-                            <BoutonModifierCordage cordage={l.cordage} />
-                            <BoutonAnnulerCordage cordage={l.cordage} />
-                          </>}
+                  <Fragment key={l.id}>
+                    {/* Ordinateur : une cellule par colonne */}
+                    <tr className={`hidden bg-white/[0.02] text-sm sm:table-row ${l.annulee ? 'opacity-50' : ''}`}>
+                      <td />
+                      <td className="whitespace-nowrap text-slate-400">{fmtDate(l.date, 'dd/MM/yy')}</td>
+                      <td><DetailLigne l={l} /></td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{fmtEuro(l.montant)}</td>
+                      <td colSpan={2} className="text-right"><ActionsLigne l={l} /></td>
+                    </tr>
+                    {/* Téléphone : tout dans une seule cellule, boutons en dessous */}
+                    <tr className={`bg-white/[0.02] text-sm sm:hidden ${l.annulee ? 'opacity-50' : ''}`}>
+                      <td colSpan={6} className="pl-10">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-slate-400">{fmtDate(l.date, 'dd/MM/yy')}</p>
+                            <DetailLigne l={l} />
+                          </div>
+                          <span className="whitespace-nowrap font-semibold tabular-nums">{fmtEuro(l.montant)}</span>
                         </div>
-                      )}
-                    </td>
-                  </tr>
+                        <div className="mt-2"><ActionsLigne l={l} gauche /></div>
+                      </td>
+                    </tr>
+                  </Fragment>
                 ))}
               </Fragment>
             )
           })}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+/** Type, libellé, étape du cordage et commentaire d'une ligne */
+function DetailLigne({ l }: { l: LigneVente }) {
+  const note = l.type === 'vente' ? l.vente.note : l.cordage.note
+  return <>
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge tone={l.type === 'cordage' ? 'blue' : 'orange'}>{l.type === 'cordage' ? 'Cordage' : 'Boutique'}</Badge>
+      <span className={l.annulee ? 'line-through' : ''}>{libelleLigne(l)}</span>
+      {l.type === 'cordage' && !l.annulee && <><StatutBadge statut={l.cordage.statut} /><BoutonEtapeSuivante cordage={l.cordage} /></>}
+    </div>
+    {l.type === 'cordage' && !l.annulee && (l.cordage.rendu_le ? <p className="text-[11px] text-slate-500">rendue le {fmtDate(l.cordage.rendu_le, 'dd/MM')}</p>
+      : l.cordage.corde_le ? <p className="text-[11px] text-slate-500">cordée le {fmtDate(l.cordage.corde_le, 'dd/MM')}</p> : null)}
+    {note && <p className="text-xs text-slate-500">{note}</p>}
+  </>
+}
+
+/** Paiement, Modifier, Annuler d'une ligne */
+function ActionsLigne({ l, gauche }: { l: LigneVente; gauche?: boolean }) {
+  if (l.annulee) return <span className="text-xs text-slate-500">Annulé{l.type === 'vente' ? 'e' : ''}</span>
+  return (
+    <div className={`flex flex-wrap items-center gap-1.5 ${gauche ? '' : 'justify-end'}`}>
+      {l.type === 'vente' ? <>
+        <PaiementCell table="ventes" id={l.id} paye={l.vente.paye} moyen={l.vente.moyen_paiement} montant={l.vente.total} />
+        <BoutonModifierVente vente={l.vente} />
+        <BoutonAnnulerVente vente={l.vente} />
+      </> : <>
+        <PaiementCell table="cordages" id={l.id} paye={l.cordage.paye} moyen={l.cordage.moyen_paiement} montant={l.cordage.prix} />
+        <BoutonModifierCordage cordage={l.cordage} />
+        <BoutonAnnulerCordage cordage={l.cordage} />
+      </>}
     </div>
   )
 }
